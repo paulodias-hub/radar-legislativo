@@ -1,0 +1,19 @@
+# Segredos — NUNCA sobem para o GitHub
+.env
+
+# Ambiente virtual e cache do Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Dados brutos e processados (são regenerados pelo pipeline)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Sistema/editor
+.DS_Store
+Thumbs.db
+.vscode/
