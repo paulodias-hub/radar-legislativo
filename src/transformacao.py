@@ -9,7 +9,7 @@ Grava um CSV de cada tabela em data/processed/<data>/ (para você abrir e confer
 e devolve os DataFrames para a Etapa 3b (carga no PostgreSQL).
 
 Como rodar (de qualquer pasta):
-    C:\\venvs\\radar\\Scripts\\python.exe src\\transformacao.py
+    D:\\venvs\\radar\\Scripts\\python.exe src\\transformacao.py
 """
 import json
 from pathlib import Path

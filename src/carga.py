@@ -9,7 +9,7 @@ Etapa 3b — Carga no PostgreSQL (Supabase).
 Precisa do .env com DATABASE_URL (ver .env.exemplo).
 
 Como rodar (de qualquer pasta):
-    C:\\venvs\\radar\\Scripts\\python.exe src\\carga.py
+    D:\\venvs\\radar\\Scripts\\python.exe src\\carga.py
 """
 import os
 import sys

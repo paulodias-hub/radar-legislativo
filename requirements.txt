@@ -4,3 +4,5 @@ python-dotenv>=1.0
 ipykernel>=6.29
 SQLAlchemy>=2.0
 psycopg2-binary>=2.9
+sentence-transformers>=5.0
+# torch (CPU): pip install torch --index-url https://download.pytorch.org/whl/cpu

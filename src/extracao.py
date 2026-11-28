@@ -5,7 +5,7 @@ Baixa os dados da API e salva o JSON BRUTO em data/raw/<data>/, sem transformar 
 Por quê? Se a transformação (Etapa 3) quebrar, não precisamos chamar a API de novo.
 
 Como rodar (de qualquer pasta):
-    C:\\venvs\\radar\\Scripts\\python.exe src\\extracao.py --dias 7
+    D:\\venvs\\radar\\Scripts\\python.exe src\\extracao.py --dias 7
 """
 import argparse
 import json

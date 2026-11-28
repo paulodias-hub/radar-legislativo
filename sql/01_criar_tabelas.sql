@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS fato_proposicoes (
     data_apresentacao   TIMESTAMP NOT NULL,
     tema                TEXT,               -- preenchido na Etapa 4 (IA)
     tema_similaridade   REAL,               -- "confiança" da classificação (Etapa 4)
+    alerta              BOOLEAN DEFAULT FALSE, -- tema crítico confirmado (Etapa 4) -> n8n dispara aviso
     carregado_em        TIMESTAMPTZ DEFAULT now()
 );
 
