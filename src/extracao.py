@@ -10,6 +10,7 @@ Como rodar (de qualquer pasta):
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -57,8 +58,9 @@ def get_json(url, params=None, tentativas=5):
 # ---------------------------------------------------------------------------
 # BLOCO 2 — Paginação: segue o link 'next' até ele acabar
 # ---------------------------------------------------------------------------
-def buscar_todas_paginas(endpoint, params):
-    """Junta os 'dados' de todas as páginas de um endpoint numa lista só."""
+def buscar_todas_paginas(endpoint, params, silencioso=False):
+    """Junta os 'dados' de todas as páginas de um endpoint numa lista só.
+    silencioso=True não imprime cada página (útil quando são centenas de chamadas, como despesas)."""
     url = f"{BASE}{endpoint}"
     params = {**params, "itens": 100}            # máximo que a API aceita por página
     todos = []
@@ -69,7 +71,8 @@ def buscar_todas_paginas(endpoint, params):
         if resposta is None:
             break
         todos.extend(resposta["dados"])
-        print(f"   página {pagina}: +{len(resposta['dados'])} (total {len(todos)})")
+        if not silencioso:
+            print(f"   página {pagina}: +{len(resposta['dados'])} (total {len(todos)})")
 
         # o link 'next' já traz todos os parâmetros -> a partir daqui não reenviamos params
         url = next((l["href"] for l in resposta["links"] if l["rel"] == "next"), None)
@@ -151,6 +154,54 @@ def extrair_votos(votacoes):
     return resultado
 
 
+def meses_da_janela(inicio, fim):
+    """Lista os (ano, mes) que a janela toca. Ex.: 10/11 a 28/11 -> [(2026, 11)];
+    20/10 a 28/11 -> [(2026, 10), (2026, 11)]. A API de despesas filtra por mês, não por dia."""
+    meses = []
+    ano, mes = inicio.year, inicio.month
+    while (ano, mes) <= (fim.year, fim.month):
+        meses.append((ano, mes))
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return meses
+
+
+def despesas_de_um_deputado(id_deputado, meses):
+    """Todas as despesas de UM deputado nos meses pedidos (cada mês pode ter várias páginas)."""
+    despesas = []
+    for ano, mes in meses:
+        dados = buscar_todas_paginas(f"/deputados/{id_deputado}/despesas",
+                                     {"ano": ano, "mes": mes}, silencioso=True)
+        for d in dados:
+            d["idDeputado"] = id_deputado     # a despesa não diz de quem é -> guardamos junto
+        despesas.extend(dados)
+    return despesas
+
+
+def extrair_despesas(deputados, inicio, fim, trabalhadores=5):
+    """Fato: cota parlamentar de TODOS os deputados, em paralelo.
+
+    Um por vez seriam ~513 x meses x páginas chamadas em fila (~10 min).
+    Com 5 'trabalhadores' (threads), 5 deputados são consultados ao mesmo tempo -> ~5x mais rápido.
+    Não usamos 50: a API é pública e gratuita, não queremos sobrecarregá-la (nem ser bloqueados).
+    """
+    meses = meses_da_janela(inicio, fim)
+    ids = [d["id"] for d in deputados]
+    print(f"\n[despesas] {len(ids)} deputados | meses {meses} | {trabalhadores} em paralelo")
+
+    todas = []
+    with ThreadPoolExecutor(max_workers=trabalhadores) as pool:
+        # cada 'future' é uma tarefa em andamento: "despesas do deputado X"
+        futuros = {pool.submit(despesas_de_um_deputado, i, meses): i for i in ids}
+        for n, futuro in enumerate(as_completed(futuros), start=1):   # na ordem em que terminam
+            try:
+                todas.extend(futuro.result())
+            except RuntimeError as erro:          # um deputado falhou de vez: avisa e segue
+                print(f"   ! deputado {futuros[futuro]} ignorado: {erro}")
+            if n % 100 == 0:
+                print(f"   {n}/{len(ids)} deputados ({len(todas)} despesas)")
+    return todas
+
+
 def main():
     parser = argparse.ArgumentParser(description="Extração da API da Câmara")
     parser.add_argument("--dias", type=int, default=7, help="janela em dias até hoje (padrão 7)")
@@ -160,7 +211,8 @@ def main():
     inicio = hoje - timedelta(days=args.dias)
 
     # Dimensões
-    salvar_raw("deputados", extrair_deputados(), hoje)
+    deputados = extrair_deputados()
+    salvar_raw("deputados", deputados, hoje)
     salvar_raw("partidos", extrair_partidos(), hoje)
 
     # Fatos
@@ -168,6 +220,7 @@ def main():
     votacoes = extrair_votacoes(inicio, hoje)
     salvar_raw("votacoes", votacoes, hoje)
     salvar_raw("votos", extrair_votos(votacoes), hoje)
+    salvar_raw("despesas", extrair_despesas(deputados, inicio, hoje), hoje)
 
     print("\nExtração concluída.")
 
