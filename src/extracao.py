@@ -4,8 +4,8 @@ Etapa 2 — Extração da API de Dados Abertos da Câmara.
 Baixa os dados da API e salva o JSON BRUTO em data/raw/<data>/, sem transformar nada.
 Por quê? Se a transformação (Etapa 3) quebrar, não precisamos chamar a API de novo.
 
-Como rodar (na pasta do projeto):
-    C:\\venvs\\radar\\Scripts\\python.exe -m src.extracao --dias 7
+Como rodar (de qualquer pasta):
+    C:\\venvs\\radar\\Scripts\\python.exe src\\extracao.py --dias 7
 """
 import argparse
 import json
@@ -17,7 +17,10 @@ import requests
 
 BASE = "https://dadosabertos.camara.leg.br/api/v2"
 HEADERS = {"Accept": "application/json"}
-PASTA_RAW = Path("data/raw")
+# Caminho a partir do próprio ficheiro (src/ -> raiz do projeto), e não da pasta onde o terminal está.
+# Assim o script grava sempre em <projeto>/data/raw, rode de onde rodar.
+RAIZ_PROJETO = Path(__file__).resolve().parent.parent
+PASTA_RAW = RAIZ_PROJETO / "data" / "raw"
 
 # Só os tipos que mudam a lei (decisão da Etapa 1: corta > 95% do volume e do custo de IA)
 TIPOS_PROPOSICAO = "PL,PLP,PEC,MPV,PDL"
@@ -86,7 +89,7 @@ def salvar_raw(nome, dados, dia_execucao):
     caminho = pasta / f"{nome}.json"
     with open(caminho, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, indent=2)
-    print(f"   -> salvo {caminho} ({len(dados)} registros)")
+    print(f"   -> salvo {caminho.relative_to(RAIZ_PROJETO)} ({len(dados)} registros)")
     return caminho
 
 
@@ -104,6 +107,50 @@ def extrair_proposicoes(inicio, fim):
     })
 
 
+def extrair_deputados():
+    """Dimensão: deputados em exercício (~513). Não depende de data."""
+    print("\n[deputados] em exercício")
+    return buscar_todas_paginas("/deputados", {"ordem": "ASC", "ordenarPor": "nome"})
+
+
+def extrair_partidos():
+    """Dimensão: partidos com representação atual."""
+    print("\n[partidos]")
+    return buscar_todas_paginas("/partidos", {"ordem": "ASC", "ordenarPor": "sigla"})
+
+
+def extrair_votacoes(inicio, fim):
+    """Fato: todas as votações (Plenário + comissões) na janela."""
+    print(f"\n[votacoes] {inicio} a {fim}")
+    return buscar_todas_paginas("/votacoes", {
+        "dataInicio": inicio.isoformat(),
+        "dataFim": fim.isoformat(),
+        "ordem": "ASC",
+        "ordenarPor": "dataHoraRegistro",
+    })
+
+
+def extrair_votos(votacoes):
+    """Fato: voto de cada deputado. Só votações do PLENÁRIO (onde há votação nominal).
+
+    Uma chamada por votação -> é o passo mais lento. Votação simbólica devolve lista vazia
+    (guardamos só as que têm votos). Votação que dá 404 é pulada pelo get_json (devolve None).
+    """
+    plenario = [v["id"] for v in votacoes if v.get("siglaOrgao") == "PLEN"]
+    print(f"\n[votos] {len(plenario)} votações de Plenário para consultar")
+    resultado = []
+    for i, id_votacao in enumerate(plenario, start=1):
+        resposta = get_json(f"{BASE}/votacoes/{id_votacao}/votos")
+        votos = resposta["dados"] if resposta else []
+        if votos:
+            # o JSON de cada voto não diz de que votação é -> guardamos o id junto
+            resultado.append({"idVotacao": id_votacao, "votos": votos})
+        if i % 20 == 0:
+            print(f"   {i}/{len(plenario)} consultadas ({len(resultado)} nominais)")
+    print(f"   -> {len(resultado)} votações nominais com votos")
+    return resultado
+
+
 def main():
     parser = argparse.ArgumentParser(description="Extração da API da Câmara")
     parser.add_argument("--dias", type=int, default=7, help="janela em dias até hoje (padrão 7)")
@@ -112,8 +159,15 @@ def main():
     hoje = date.today()
     inicio = hoje - timedelta(days=args.dias)
 
-    proposicoes = extrair_proposicoes(inicio, hoje)
-    salvar_raw("proposicoes", proposicoes, hoje)
+    # Dimensões
+    salvar_raw("deputados", extrair_deputados(), hoje)
+    salvar_raw("partidos", extrair_partidos(), hoje)
+
+    # Fatos
+    salvar_raw("proposicoes", extrair_proposicoes(inicio, hoje), hoje)
+    votacoes = extrair_votacoes(inicio, hoje)
+    salvar_raw("votacoes", votacoes, hoje)
+    salvar_raw("votos", extrair_votos(votacoes), hoje)
 
     print("\nExtração concluída.")
 
