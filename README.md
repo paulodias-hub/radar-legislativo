@@ -12,7 +12,7 @@ dependentes da memória de alguém e nenhum indicador medido.
 Este projeto substitui esse processo por um pipeline que **roda sozinho às 06h** e entrega, às 07h, no celular do
 analista, as proposições novas dos temas críticos do cliente.
 
-![Alerta no Telegram](docs/img/telegram_alerta.png)
+![Alerta no Telegram](docs/img/telegram_alerta.jpg)
 
 ---
 
@@ -63,7 +63,7 @@ IA (2,2 GB) do host. O trabalho pesado (extração, carga, IA) roda no host pelo
 melhor: **entrega** (Telegram) e **monitoramento** (avisa se o pipeline das 06h não rodou ou falhou, lendo a tabela
 `execucoes_pipeline`).
 
-![Workflow no n8n](docs/img/n8n_workflow.png)
+![Workflow no n8n](docs/img/n8n_Fluxo_radar_legislativo.jpg)
 
 ---
 
