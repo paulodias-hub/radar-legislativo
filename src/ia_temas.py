@@ -86,7 +86,9 @@ TEMAS = {
 TEMAS_CRITICOS = {
     "Religião e liberdade religiosa":
         r"\b(igrejas?|templos?|religi\w*|cultos?|evangélic\w*|católic\w*|crenças?|missionári\w*|capelan\w*"
-        r"|confessiona\w*|pastor(es)?|padres?|fé|espiritualidade|sagrad\w*)\b",
+        r"|confessiona\w*|pastor(es)?|padres?|fé|espiritualidade|sagrad\w*"
+        r"|missas?|romarias?|procissã\w*|procissõ\w*|padroeir\w*|devoç\w*|santuári\w*|cristo|divino)\b",
+        # 08/12: "Missa de Cristo Rei" (sim 0,17) não alertava porque "missa" faltava na lista
     "Internet e conteúdo digital":
         r"\b(internet|digita\w*|redes? socia\w*|plataformas?|aplicativos?|algoritm\w*|inteligência artificial"
         r"|automatizad\w*|dados pessoais|ciberné?t\w*|virtua\w*|influenciador\w*|conteúdos?|impulsionamento|vídeos?)\b",
@@ -150,6 +152,7 @@ def gravar_temas(engine, df):
     """UPDATE em lote via tabela temporária."""
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE fato_proposicoes ADD COLUMN IF NOT EXISTS alerta BOOLEAN DEFAULT FALSE"))
+        conn.execute(text("ALTER TABLE fato_proposicoes ADD COLUMN IF NOT EXISTS alerta_enviado BOOLEAN DEFAULT FALSE"))
         df[["id_proposicao", "tema", "tema_similaridade", "alerta"]].to_sql("stg_temas", conn, if_exists="replace",
                                                                            index=False)
         conn.execute(text("""

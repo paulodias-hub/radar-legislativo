@@ -17,3 +17,6 @@ data/processed/*
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Logs das execuções diárias
+logs/

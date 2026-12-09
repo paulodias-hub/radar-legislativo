@@ -1,0 +1,292 @@
+{
+  "id": "radarAlertas0001",
+  "name": "Radar Legislativo — alertas no Telegram",
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Todo dia às 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Testar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Buscar alertas novos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id_proposicao, sigla_tipo, numero, ano, tema, ementa, ROUND(tema_similaridade::numeric, 2) AS confianca\nFROM fato_proposicoes\nWHERE alerta AND NOT alerta_enviado\nORDER BY data_apresentacao\nLIMIT 10;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "radarSupabase001",
+          "name": "Supabase - Radar Legislativo"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Montar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Junta todos os alertas do dia numa mensagem só (limite do Telegram: 4096 caracteres)\nconst itens = $input.all().map(i => i.json);\nconst blocos = itens.map(p => {\n  const ementa = p.ementa.length > 220 ? p.ementa.slice(0, 220) + '...' : p.ementa;\n  return `[${p.tema}] ${p.sigla_tipo} ${p.numero}/${p.ano} (confiança ${p.confianca})\\n${ementa}\\nhttps://www.camara.leg.br/propostas-legislativas/${p.id_proposicao}`;\n});\nlet texto = `RADAR LEGISLATIVO - ${itens.length} proposição(ões) nova(s) em temas críticos\\n\\n` + blocos.join('\\n\\n');\nif (texto.length > 4000) texto = texto.slice(0, 3990) + '\\n...';\nreturn [{ json: { texto, ids: itens.map(p => p.id_proposicao).join(',') } }];"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Enviar alerta no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        100
+      ],
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "radarTelegram001",
+          "name": "Telegram - Radar Legislativo bot"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Marcar como enviados",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1040,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE fato_proposicoes\nSET alerta_enviado = TRUE\nWHERE id_proposicao = ANY(string_to_array('{{ $('Montar mensagem').first().json.ids }}', ',')::int[]);",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "radarSupabase001",
+          "name": "Supabase - Radar Legislativo"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Última execução do pipeline",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "alwaysOutputData": true,
+      "position": [
+        260,
+        340
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT status, COALESCE(erro, '') AS erro,\n       to_char(executado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS quando,\n       ((executado_em AT TIME ZONE 'America/Sao_Paulo')::date = (now() AT TIME ZONE 'America/Sao_Paulo')::date) AS rodou_hoje\nFROM execucoes_pipeline\nORDER BY id DESC\nLIMIT 1;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "radarSupabase001",
+          "name": "Supabase - Radar Legislativo"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Pipeline rodou hoje e deu certo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0000001-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.rodou_hoje === true && $json.status === 'ok' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "Avisar falha do pipeline",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        420
+      ],
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "=RADAR LEGISLATIVO - ATENÇÃO: o pipeline das 06:00 não rodou hoje ou falhou.\nÚltima execução: {{ $json.quando || 'nenhuma registrada' }} | status: {{ $json.status || '-' }}\n{{ $json.erro }}\nConfira o log em radar-legislativo\\logs.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "radarTelegram001",
+          "name": "Telegram - Radar Legislativo bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Todo dia às 07:00": {
+      "main": [
+        [
+          {
+            "node": "Buscar alertas novos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Última execução do pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar alertas novos": {
+      "main": [
+        [
+          {
+            "node": "Montar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Enviar alerta no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar alerta no Telegram": {
+      "main": [
+        [
+          {
+            "node": "Marcar como enviados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Última execução do pipeline": {
+      "main": [
+        [
+          {
+            "node": "Pipeline rodou hoje e deu certo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pipeline rodou hoje e deu certo?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Avisar falha do pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar agora": {
+      "main": [
+        [
+          {
+            "node": "Buscar alertas novos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Última execução do pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {}
+}

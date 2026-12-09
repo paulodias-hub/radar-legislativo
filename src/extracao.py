@@ -205,10 +205,13 @@ def extrair_despesas(deputados, inicio, fim, trabalhadores=5):
 def main():
     parser = argparse.ArgumentParser(description="Extração da API da Câmara")
     parser.add_argument("--dias", type=int, default=7, help="janela em dias até hoje (padrão 7)")
-    args = parser.parse_args()
+    executar(parser.parse_args().dias)
 
+
+def executar(dias):
+    """Extrai tudo para data/raw/<hoje>/ (chamado pelo main e pelo pipeline.py)."""
     hoje = date.today()
-    inicio = hoje - timedelta(days=args.dias)
+    inicio = hoje - timedelta(days=dias)
 
     # Dimensões
     deputados = extrair_deputados()
